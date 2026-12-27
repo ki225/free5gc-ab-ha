@@ -1,7 +1,7 @@
 # N4 path failover in the single-node Helm lab
 
 This opt-in experiment keeps the current SMF and UPF owners, their UDP
-sockets and the PFCP peer addresses across a path change. Build the SMF, route agent and UPF from the pinned NF submodules.
+sockets and the PFCP peer addresses across a path change. Build the SMF, route agent and UPF from the bundled NF sources listed in `SOURCES.lock`.
 The SMF changes extend [wuyodi/smf#3](https://github.com/wuyodi/smf/pull/3).
 The regular deployment keeps its existing network layout.
 
@@ -67,7 +67,6 @@ sidecars must be available (Kubernetes 1.29 or newer). Only the colocated
 active/backup UPF pair and one UPF are covered.
 
 ```bash
-git submodule update --init --recursive
 python3 ha/person4/lab.py fresh --variant ha --n4-path-ha --output /tmp/p4-results/n4-deploy
 python3 ha/k8s/n4_path_check.py --kubeconfig ha/k8s/runtime/kubeconfig --inject --check-ue
 ```

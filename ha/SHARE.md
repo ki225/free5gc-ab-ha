@@ -23,7 +23,9 @@
 
 [UPF MeasurementPeriod 研究候選](https://github.com/wuyodi/go-upf/commit/666b94b046715775211e41a32e3d2e98ade4d79a) 尚未部署，不在本分支 UPF pin 內；kernel 修正也仍是研究候選。CHF patch 僅分享至本專題，尚未提交官方上游 PR。
 
-## 取得與建置
+## 重現 2026-12-08 的歷史版本
+
+以下指令只適用於舊分支。本庫已整合所有 NF，建置本版請依[根目錄說明](../README.md)操作。
 
 ```bash
 git clone --branch progress/single-vm-ha-20261208 --recurse-submodules https://github.com/wuyodi/free5gc-Final-PJ.git

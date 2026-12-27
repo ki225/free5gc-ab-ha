@@ -2,16 +2,15 @@
 
 先看[期末驗收與版本對照](../final/README.md)。[初期報告](FINAL_REPORT.md)與[審查紀錄](REVIEW.md)保留開發歷程。下列範例取得交付分支，若已取得程式碼可跳過 clone。
 
-本分支另提供 [N4 雙路徑部署與切換驗證](../k8s/N4_PATH_HA.md)。請使用該分支的程式碼和 `fresh --variant ha --n4-path-ha`，以下歷史交付版本未包含此選項。
+本分支另提供 [N4 雙路徑部署與切換驗證](../k8s/N4_PATH_HA.md)。使用本庫的 `fresh --variant ha --n4-path-ha` 即可啟用。
 
 ## 取得原始碼
 
 在獨立 Ubuntu x86_64 實驗 VM 上操作。先依下文準備工具與映像，再執行部署。部分測試需要 Helm。
 
 ```bash
-git clone --branch delivery/ha-final-20261213 https://github.com/wuyodi/free5gc-Final-PJ.git person4
+git clone https://github.com/ki225/free5gc-ab-ha.git person4
 cd person4
-git submodule update --init NFs/{amf,smf,upf,nrf,ausf,udm,udr,pcf,nssf,chf}
 python3 -m unittest discover -s ha/person4 -v
 python3 -m unittest discover -s ha
 ```
@@ -50,7 +49,7 @@ git -C /tmp/p4-upstream checkout --detach 780b3f35373c8d68853a1fda6b14a58ec88bb4
 git -C /tmp/p4-upstream submodule update --init NFs/{amf,smf,upf,nrf,ausf,udm,udr,pcf,nssf,chf}
 ```
 
-不要預先套 CHF patch。工具在 HA 建置期間套用，結束後反向還原。原版十個 NF 僅用官方 gitlink 建置。請先建立一份還沒有 kind、runtime、UE 或 DB 的乾淨 VM 快照，將每個大項的輸出存到快照之外。不同 VM 要維持相同絕對路徑、資源、時鐘與工具版本。
+上面的 /tmp/p4-upstream 是獨立的官方對照組，只有這份副本需要初始化子模組。本庫從 SOURCES.lock 驗證內含 NF 的 Git tree 與來源版本。不要預先套 CHF patch。工具在 HA 建置期間套用，結束後反向還原。原版十個 NF 僅用官方 gitlink 建置。請先建立一份還沒有 kind、runtime、UE 或 DB 的乾淨 VM 快照，將每個大項的輸出存到快照之外。不同 VM 要維持相同絕對路徑、資源、時鐘與工具版本。
 
 ## 從乾淨快照選擇一種流程
 

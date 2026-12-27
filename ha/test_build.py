@@ -7,7 +7,7 @@ import unittest
 
 
 class LocalBuildTest(unittest.TestCase):
-    def test_pinned_submodules_work_without_sibling_checkouts(self):
+    def test_embedded_sources_work_without_sibling_checkouts(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             project = root / 'project'
@@ -29,17 +29,18 @@ class LocalBuildTest(unittest.TestCase):
             self.assertEqual(log.read_text().splitlines(),
                 [str(project / 'NFs' / nf) for nf in ('amf', 'smf', 'upf', 'nrf')])
 
-    def test_sibling_sources_and_fail_fast(self):
+    def test_embedded_sources_and_fail_fast(self):
         with tempfile.TemporaryDirectory(prefix="ha build ") as directory:
             root = Path(directory)
             project = root / "free5gc-Final-PJ"
             project.mkdir()
             script = Path(__file__).resolve().parents[1] / "build-local-nfs.sh"
             shutil.copy(script, project)
-            sources = ["amf-Final-PJ", "smf", "go-upf", "nrf-Final-PJ"]
+            sources = ["amf", "smf", "upf", "nrf"]
+            bundled = project / "NFs"
             for source in sources:
-                (root / source / "cmd").mkdir(parents=True)
-                (root / source / "go.mod").touch()
+                (bundled / source / "cmd").mkdir(parents=True)
+                (bundled / source / "go.mod").touch()
             fakebin = root / "fakebin"
             fakebin.mkdir()
             fakego = fakebin / "go"
@@ -55,11 +56,11 @@ class LocalBuildTest(unittest.TestCase):
             command = ["bash", str(project / script.name)]
             result = subprocess.run(command, env=env, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(log.read_text().splitlines(), [str(root / s) for s in sources])
+            self.assertEqual(log.read_text().splitlines(), [str(bundled / s) for s in sources])
             log.unlink()
             result = subprocess.run(command, env=dict(env, FAIL_SOURCE="smf"), capture_output=True)
             self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(log.read_text().splitlines(), [str(root / s) for s in sources[:2]])
+            self.assertEqual(log.read_text().splitlines(), [str(bundled / s) for s in sources[:2]])
             log.unlink()
             result = subprocess.run(command + ["--all"], env=env, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
@@ -70,14 +71,15 @@ class LocalBuildTest(unittest.TestCase):
                 (project / "NFs" / nf / "go.mod").touch()
             result = subprocess.run(command + ["--all"], env=env, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            expected = [str(root / s) for s in sources]
+            expected = [str(bundled / s) for s in sources]
             expected += [str(project / "NFs" / nf) for nf in common]
             self.assertEqual(log.read_text().splitlines(), expected)
             log.unlink()
             result = subprocess.run(command + ["--typo"], env=env, capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertFalse(log.exists())
-            (root / "nrf-Final-PJ" / "go.mod").unlink()
+            # A nearby checkout must never mask an incomplete submission.
+            (bundled / "nrf").rename(root / "nrf-Final-PJ")
             result = subprocess.run(command, env=env, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(log.exists(), "preflight must run before building any NF")

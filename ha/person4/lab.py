@@ -174,15 +174,14 @@ def preflight():
         "status",
         "--porcelain",
         "--untracked-files=no",
-        "--ignore-submodules=all",
     ):
-        raise RuntimeError("Tracked project modifications: use a clean PR #5 checkout")
-    pins_for(ROOT)
+        raise RuntimeError("Tracked project modifications: use a clean checkout")
     if any(
         (K8 / "runtime" / n).exists()
         for n in ("kubeconfig", "person4.json", "case-used", "verification-used")
     ):
         raise RuntimeError("Use an empty dedicated checkout; stale kubeconfig present")
+    return project_pins(ROOT)
 
 
 def prepare_inputs():
@@ -199,14 +198,41 @@ def prepare_inputs():
     run("python3", LAB / "db_replica.py", "prepare")
 
 
-def apply_chf():
+def apply_chf(*, reverse=False):
     patch = ROOT / "ha/contributions/chf-project-snapshot.patch"
-    sub = ROOT / "NFs/chf"
-    run("git", "-C", sub, "apply", "--check", patch)
-    run("git", "-C", sub, "apply", patch)
+    args = ["git", "-C", ROOT, "apply", "--directory=NFs/chf"]
+    if reverse:
+        args.append("--reverse")
+    run(*args, "--check", patch)
+    run(*args, patch)
 
 
-def pins_for(root):
+def project_pins(root):
+    """Verify embedded NF trees and record the original commits for HA reports."""
+    paths = ["NFs/" + name for name in NF]
+    if read(
+        "git", "-C", root, "status", "--porcelain", "--ignored", "--",
+        "SOURCES.lock", *paths,
+    ):
+        raise RuntimeError("Modified or untracked files in the pinned NF sources")
+    sources = {}
+    for line in (root / "SOURCES.lock").read_text().splitlines():
+        path, commit, tree, _url = line.split()
+        if path in sources or not re.fullmatch("[0-9a-f]{40}", commit):
+            raise RuntimeError("Invalid source record: " + path)
+        sources[path] = (commit, tree)
+    pins = {}
+    for path in paths:
+        if path not in sources or not (root / path / "go.mod").is_file():
+            raise RuntimeError("Missing NF source: " + path)
+        commit, tree = sources[path]
+        if read("git", "-C", root, "rev-parse", "HEAD:" + path) != tree:
+            raise RuntimeError("Unexpected NF tree: " + path)
+        pins[Path(path).name] = commit
+    return pins
+
+
+def upstream_pins(root):
     pins = {}
     for name in NF:
         src = root / "NFs" / name
@@ -248,14 +274,12 @@ def upstream_build(path, commit, out):
         "git", "-C", path, "status", "--porcelain"
     ):
         raise RuntimeError("Upstream checkout must be clean and pinned")
-    pins_for(path)
+    pins = upstream_pins(path)
     out.mkdir()
-    pins = {}
     for nf in NF:
         src = path / "NFs" / nf
         if read("git", "-C", src, "status", "--porcelain"):
             raise RuntimeError("Dirty upstream NF: " + nf)
-        pins[nf] = read("git", "-C", src, "rev-parse", "HEAD")
         run(
             "env",
             "CGO_ENABLED=0",
@@ -277,7 +301,7 @@ def provenance(variant, images, binaries, pins):
         "variant": variant,
         "at": stamp(),
         "project_commit": read("git", "rev-parse", "HEAD"),
-        "project_submodules": read("git", "submodule", "status", "--recursive"),
+        "project_sources_sha256": sha(ROOT / "SOURCES.lock"),
         "nf_commits": pins,
         "binary_sha256": {n: sha(binaries / n) for n in NF},
         "runtime_image_ids": images,
@@ -309,7 +333,7 @@ def fresh(a):
         paths = getattr(a, "n4_path_ha", False)
         if paths and (a.variant != "ha" or getattr(a, "split_target", None) in ("upf", "both")):
             raise ValueError("N4 path HA requires --variant ha and colocated UPF slots")
-        preflight()
+        pins = preflight()
         if a.images:
             imagefile = a.images.resolve()
             expected = Path(str(imagefile) + ".sha256").read_text().split()[0]
@@ -323,18 +347,8 @@ def fresh(a):
             try:
                 run("make", "local-ha")
             finally:
-                run(
-                    "git",
-                    "-C",
-                    ROOT / "NFs/chf",
-                    "apply",
-                    "--reverse",
-                    ROOT / "ha/contributions/chf-project-snapshot.patch",
-                )
+                apply_chf(reverse=True)
             bins = ROOT / "bin"
-            pins = {
-                n: read("git", "-C", ROOT / "NFs" / n, "rev-parse", "HEAD") for n in NF
-            }
         else:
             if not a.upstream or not a.upstream_commit:
                 raise RuntimeError("Baseline requires --upstream and --upstream-commit")

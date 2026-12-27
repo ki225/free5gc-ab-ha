@@ -265,15 +265,6 @@ EOF
     SUCCESS_COUNT=$((SUCCESS_COUNT + 1))
 }
 
-submodule_init() {
-    log_info "Initializing submodules..."
-
-    git submodule update --init --recursive -j `nproc`
-
-    log_success "Submodules initialized"
-    SUCCESS_COUNT=$((SUCCESS_COUNT + 1))
-}
-
 make_free5gc() {
     log_info "Making free5GC..."
 
@@ -365,9 +356,6 @@ main() {
         install_docker
         separate_stars
     fi
-
-    submodule_init
-    separate_stars
 
     make_free5gc
     separate_stars

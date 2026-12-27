@@ -1,29 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Prefer pinned submodules in a fresh clone; keep sibling checkouts as a local-lab fallback.
+# Build only the sources included in this checkout.
 project_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-workspace_dir=$(dirname -- "$project_dir")
 names=(amf smf upf nrf)
-sources=(amf-Final-PJ smf go-upf nrf-Final-PJ)
-
 if [[ $# == 1 && $1 == --all ]]; then
-    for nf in ausf udm udr pcf nssf chf; do
-        names+=("$nf")
-        sources+=("$(basename -- "$project_dir")/NFs/$nf")
-    done
+    names+=(ausf udm udr pcf nssf chf)
 elif [[ $# != 0 ]]; then
     echo "Usage: $0 [--all]" >&2
     exit 2
 fi
 
-for i in "${!names[@]}"; do
-    submodule="$project_dir/NFs/${names[$i]}"
-    if [[ -f "$submodule/go.mod" && -d "$submodule/cmd" ]]; then
-        sources[$i]="$submodule"
-    else
-        sources[$i]="$workspace_dir/${sources[$i]}"
-    fi
+sources=()
+for nf in "${names[@]}"; do
+    sources+=("$project_dir/NFs/$nf")
 done
 
 for source in "${sources[@]}"; do

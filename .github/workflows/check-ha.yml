@@ -1,0 +1,22 @@
+name: Check embedded free5GC sources
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the bundled source trees
+        run: make verify-sources
+      - name: Run HA regression tests
+        run: |
+          python3 -B -m unittest discover -s ha
+          python3 -B -m unittest discover -s ha/person4

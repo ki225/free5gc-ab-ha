@@ -37,8 +37,7 @@ make local-nfs
 python3 -m unittest discover -s ha -v
 ```
 
-`local-nfs` 直接使用上層目錄的 `amf-Final-PJ`、`smf`、`go-upf`、
-`nrf-Final-PJ`，輸出至 `bin/`。不會誤用空的 `NFs/*` submodule。
+`local-nfs` 使用本庫 `NFs/` 下的 amf、smf、upf、nrf，輸出至 `bin/`。
 需要 Go 1.26.2，以及可寫的 Go module／build cache；依賴遵循各自的 go.mod/go.sum。
 若預設快取不可寫，可指定：
 
@@ -96,10 +95,9 @@ supervisor 硬故障或 NF 卡死的能力。5 秒停止上限也不是 PDF 的 
 ## 可重跑的整合環境
 
 需求：Linux SCTP、已載入 gtp5g、Docker Compose、`/dev/net/tun`、Go 1.26.2。
-四個主 NF 使用 workspace 的 sibling checkout，共用 NF 使用主 repo 鎖定的 submodule：
+所有 NF 均取自本庫的 `NFs/`。
 
 ```sh
-git submodule update --init NFs/ausf NFs/udm NFs/udr NFs/pcf NFs/nssf NFs/chf
 GOMODCACHE=/tmp/cndifp-gomod GOCACHE=/tmp/cndifp-review-cache make local-lab
 bash ha/lab/lab.sh up
 bash ha/lab/lab.sh check
@@ -122,7 +120,7 @@ WebUI、UERANSIM、seed 的執行程式沿用這些固定映像。
 
 ## N2 的實作與邊界
 
-`amf-Final-PJ/cmd/n2relay` 接受 gNB 的 SCTP（`10.203.0.19:38412`），
+`NFs/amf/cmd/n2relay` 接受 gNB 的 SCTP（`10.203.0.19:38412`），
 連到目前唯一的 AMF endpoint（`10.203.0.18:38412`）。
 後端斷線時保留前端 association，重連並重送 NG Setup；
 只有後端回覆與初次 NG Setup Response 相同才繼續。
@@ -482,7 +480,7 @@ AMF 的 checkpoint 仍使用本機持久目錄，不能把 Replica Set 通過視
 ## UPF 規則重建實驗
 
 ```sh
-# 先重建 sibling smf 的 bin/smf
+make local-nfs
 bash ha/lab/ha.sh reset upf
 python3 ha/lab/upf_recovery.py --output ha/lab/results/upf-recovery-new.json
 ```
@@ -2029,7 +2027,7 @@ UPF epoch 與容器；無初始註冊／認證／自發新 Session／radio failu
 子程序實際在 stream 2 收送 NGAP，確認與保留者的 socket inode 相同；
 驗證子程序被 SIGKILL 後，父程序在原 association 雙向收送並保留 stream 3，
 不重新 Dial／Accept、兩端位址不變。連續三次與完整 relay 套件 race 測試通過。
-測試位於 `amf-Final-PJ/internal/n2relay/socket_retention_test.go`。
+測試位於 `NFs/amf/internal/n2relay/socket_retention_test.go`。
 
 這只證明 Linux 保留 FD 可承受其中一個持有程序死亡。正式 relay 尚未修改，
 不能算 relay failover 通過。現有 sctp v1.2.0 的 `SCTPConn.Close()` 先執行
@@ -2044,7 +2042,7 @@ NG Setup／轉送狀態，再驗證唯一 reader、備機死亡／重建、owner
 VM 同時消失，仍不在本機 FD 保留能處理的範圍。
 
 
-Relay FD 交接元件已加入 `amf-Final-PJ/internal/n2relay/handoff_linux.go`。
+Relay FD 交接元件已加入 `NFs/amf/internal/n2relay/handoff_linux.go`。
 `lab/results/sctp-handoff-first-20261208.json` 記錄三輪完整 relay race 測試通過：
 Unix seqpacket／同 UID 的 SCM_RIGHTS 交接兩端 connected IPv4 SCTP FD 與
 NG Setup request／response；接收時原子設定 CLOEXEC、驗證兩端不同 socket，
@@ -2057,7 +2055,7 @@ NG Setup request／response；接收時原子設定 CLOEXEC、驗證兩端不同
 現場 binary／部署未變，不把 isolated transport 測試當作完整 SCTP HA。
 
 
-Relay retained 轉送函式已加入（`amf-Final-PJ/internal/n2relay/retained_linux.go`）。
+Relay retained 轉送函式已加入（`NFs/amf/internal/n2relay/retained_linux.go`）。
 `lab/results/sctp-retained-forward-first-20261208.json` 記錄三輪完整 relay race 通過：
 共享 inode 的 flock 排除第二個 owner，journal 綁定兩端 socket inode 與 NG Setup
 內容；每次從 kernel 讀訊息前 dirty，成功轉送後 clean，單一 owner 也不得啟動

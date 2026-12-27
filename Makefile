@@ -13,28 +13,25 @@ WEBCONSOLE_GO_FILES = $(shell find $(WEBCONSOLE) -name "*.go" ! -name "*_test.go
 WEBCONSOLE_JS_FILES = $(shell find $(WEBCONSOLE)/frontend -name '*.tsx' ! -path "*/node_modules/*")
 WEBCONSOLE_FRONTEND = $(WEBCONSOLE)/public
 
-VERSION = $(shell git describe --tags)
+VERSION = $(shell git describe --tags --always)
 BUILD_TIME = $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
-COMMIT_HASH = $(shell git submodule status | grep $(GO_SRC_PATH)/$(@F) | awk '{print $$(1)}' | cut -c1-8)
-COMMIT_TIME = $(shell cd $(GO_SRC_PATH)/$(@F) && git log --pretty="@%at" -1 | xargs date -u +"%Y-%m-%dT%H:%M:%SZ" -d)
+COMMIT_HASH = $(shell git rev-parse --short=8 HEAD)
+COMMIT_TIME = $(shell git log -1 --pretty="@%at" | xargs date -u +"%Y-%m-%dT%H:%M:%SZ" -d)
 LDFLAGS = -X github.com/free5gc/util/version.VERSION=$(VERSION) \
           -X github.com/free5gc/util/version.BUILD_TIME=$(BUILD_TIME) \
           -X github.com/free5gc/util/version.COMMIT_HASH=$(COMMIT_HASH) \
           -X github.com/free5gc/util/version.COMMIT_TIME=$(COMMIT_TIME)
 
-WEBCONSOLE_COMMIT_HASH = $(shell git submodule status | grep $(WEBCONSOLE) | awk '{print $$(1)}' | cut -c1-8)
-WEBCONSOLE_COMMIT_TIME = $(shell cd $(WEBCONSOLE) && git log --pretty="@%at" -1 | xargs date -u +"%Y-%m-%dT%H:%M:%SZ" -d)
-WEBCONSOLE_LDFLAGS = -X github.com/free5gc/util/version.VERSION=$(VERSION) \
-                     -X github.com/free5gc/util/version.BUILD_TIME=$(BUILD_TIME) \
-                     -X github.com/free5gc/util/version.COMMIT_HASH=$(WEBCONSOLE_COMMIT_HASH) \
-                     -X github.com/free5gc/util/version.COMMIT_TIME=$(WEBCONSOLE_COMMIT_TIME)
-
 .PHONY: $(NF) $(WEBCONSOLE) clean
 
 .DEFAULT_GOAL: nfs
 
-AMF_LOCAL_SOURCE := $(if $(wildcard NFs/amf/go.mod),NFs/amf,../amf-Final-PJ)
-SMF_LOCAL_SOURCE := $(if $(wildcard NFs/smf/go.mod),NFs/smf,../smf)
+AMF_LOCAL_SOURCE := NFs/amf
+SMF_LOCAL_SOURCE := NFs/smf
+
+.PHONY: verify-sources
+verify-sources:
+	@bash scripts/verify-sources.sh
 
 .PHONY: local-nfs
 local-nfs:
@@ -87,14 +84,13 @@ $(WEBCONSOLE): $(WEBCONSOLE)/$(GO_BIN_PATH)/$(WEBCONSOLE) $(WEBCONSOLE_FRONTEND)
 $(WEBCONSOLE)/$(GO_BIN_PATH)/$(WEBCONSOLE): $(WEBCONSOLE)/server.go $(WEBCONSOLE_GO_FILES)
 	@echo "Start building $(@F)...."
 	cd $(WEBCONSOLE) && \
-	CGO_ENABLED=0 go build -ldflags "$(WEBCONSOLE_LDFLAGS)" -o $(ROOT_PATH)/$@ ./server.go
+	CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(ROOT_PATH)/$@ ./server.go
 
 $(WEBCONSOLE_FRONTEND): $(WEBCONSOLE_JS_FILES)
 	@echo "Start building $(@F) frontend...."
 	cd $(WEBCONSOLE)/frontend && \
-	sudo corepack enable && \
-	yarn install && \
-	yarn build && \
+	corepack yarn install --immutable && \
+	corepack yarn build && \
 	rm -rf ../public && \
 	cp -R build ../public
 
